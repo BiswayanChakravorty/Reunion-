@@ -1,0 +1,6 @@
+{
+  "name": "Reunion",
+  "description": "Private rooms for long-distance couples and siblings to video call, solve photo puzzles together, share 9:16 story memories, and track important dates.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

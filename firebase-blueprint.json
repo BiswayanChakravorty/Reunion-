@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user profile for authenticated Reunion members.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Room": {
+      "title": "Shared Room",
+      "description": "A private sanctuary shared by two loved ones (couple or siblings).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "relationship": { "type": "string", "enum": ["spouse", "partner", "sibling", "family"] },
+        "creatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "memberIds": { "type": "array", "description": "Up to 2 authenticated member UIDs." },
+        "memberNames": { "type": "object", "description": "Map of UID to display name (no PII)." },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastMemoryThumb": { "type": "string", "maxLength": 250000 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "relationship", "creatorId", "creatorName", "memberIds", "memberNames", "inviteCode", "status", "createdAt", "updatedAt"]
+    },
+    "Invite": {
+      "title": "Room Invite",
+      "description": "Shareable private invite code mapping to a single Reunion room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "relationship": { "type": "string", "enum": ["spouse", "partner", "sibling", "family"] },
+        "creatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "acceptedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "roomTitle", "relationship", "creatorId", "creatorName", "status", "createdAt", "updatedAt"]
+    },
+    "RoomPhoto": {
+      "title": "Room Photo",
+      "description": "Compressed photo data used as the source image for a collaborative jigsaw puzzle.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dataUrl": { "type": "string", "minLength": 10, "maxLength": 650000 },
+        "uploadedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "dataUrl", "uploadedBy", "uploadedByName", "createdAt"]
+    },
+    "PuzzleState": {
+      "title": "Live Puzzle State",
+      "description": "Compact synchronized state for the active jigsaw puzzle inside a room.",
+      "type": "object",
+      "properties": {
+        "photoId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photoTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "gridSize": { "type": "integer", "description": "3, 4, or 5" },
+        "order": { "type": "array", "description": "Current slot-to-piece mapping (up to 25 ints)." },
+        "moves": { "type": "integer" },
+        "startedAtMs": { "type": "integer" },
+        "completedAtMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["playing", "completed"] },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["photoId", "photoTitle", "gridSize", "order", "moves", "startedAtMs", "status", "updatedBy", "updatedAt"]
+    },
+    "Memory": {
+      "title": "Completed Memory",
+      "description": "Archived record of a completed shared puzzle ready for 9:16 story export.",
+      "type": "object",
+      "properties": {
+        "photoId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photoTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "thumbDataUrl": { "type": "string", "maxLength": 250000 },
+        "gridSize": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "moves": { "type": "integer" },
+        "participants": { "type": "array", "description": "Up to 2 display names." },
+        "relationship": { "type": "string", "enum": ["spouse", "partner", "sibling", "family"] },
+        "caption": { "type": "string", "maxLength": 160 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["photoId", "photoTitle", "thumbDataUrl", "gridSize", "durationSeconds", "moves", "participants", "relationship", "caption", "createdBy", "createdAt"]
+    },
+    "Milestone": {
+      "title": "Milestone Reminder",
+      "description": "Birthday, anniversary, or family date reminder with optional annual recurrence.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "category": { "type": "string", "enum": ["anniversary", "birthday", "milestone", "family"] },
+        "recurringAnnual": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 240 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "personLabel": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "date", "category", "recurringAnnual", "note", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CallSession": {
+      "title": "WebRTC Call Session",
+      "description": "SDP offer/answer signaling state for live peer-to-peer room video calls.",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callerName": { "type": "string", "maxLength": 80 },
+        "calleeId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["calling", "connected", "ended"] },
+        "offer": { "type": "object" },
+        "answer": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerId", "callerName", "status", "createdAt", "updatedAt"]
+    },
+    "IceCandidate": {
+      "title": "ICE Candidate",
+      "description": "WebRTC ICE candidate exchanged via Firestore signaling.",
+      "type": "object",
+      "properties": {
+        "candidate": { "type": "string", "maxLength": 2000 },
+        "sdpMid": { "type": "string", "maxLength": 64 },
+        "sdpMLineIndex": { "type": "integer" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["candidate", "senderId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profiles storing PII (email)."
+    },
+    "/users/{uid}/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/Milestone" },
+      "description": "Personal birthday and anniversary reminders visible only to the owner."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Shareable invite codes mapping to private rooms without exposing PII."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Private shared rooms with strictly bounded memberIds (<=2)."
+    },
+    "/rooms/{roomId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/RoomPhoto" },
+      "description": "Compressed source photos for collaborative jigsaw puzzles."
+    },
+    "/rooms/{roomId}/puzzles/{puzzleDocId}": {
+      "schema": { "$ref": "#/entities/PuzzleState" },
+      "description": "Live synced puzzle piece order and completion status."
+    },
+    "/rooms/{roomId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/Memory" },
+      "description": "Completed shared puzzle archive records."
+    },
+    "/rooms/{roomId}/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/Milestone" },
+      "description": "Shared birthdays, anniversaries, and family dates for a room."
+    },
+    "/rooms/{roomId}/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallSession" },
+      "description": "Active WebRTC SDP signaling document for room video calls."
+    },
+    "/rooms/{roomId}/calls/{callId}/offerCandidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/IceCandidate" },
+      "description": "Caller WebRTC ICE candidates."
+    },
+    "/rooms/{roomId}/calls/{callId}/answerCandidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/IceCandidate" },
+      "description": "Callee WebRTC ICE candidates."
+    }
+  }
+}
