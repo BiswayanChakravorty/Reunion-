@@ -19,14 +19,12 @@ export function SafeImage({
   if (failed || !src) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#F2E9E4] via-[#EBD8DC]/60 to-[#E9DDD6] text-[#6C5A55] p-6 text-center ${className}`}
+        className={`flex flex-col items-center justify-center bg-[#1E2126] text-[#9CA3AF] p-4 text-center ${className}`}
         role="img"
         aria-label={alt}
       >
-        <ImageOff className="w-6 h-6 mb-2 opacity-60" />
-        <span className="font-display text-sm text-[#4A3B37]">
-          {fallbackTitle || alt}
-        </span>
+        <ImageOff className="w-5 h-5 mb-2 opacity-50" />
+        <span className="text-xs text-[#9CA3AF]">{fallbackTitle || alt}</span>
       </div>
     );
   }

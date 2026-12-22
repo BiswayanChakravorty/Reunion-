@@ -6,17 +6,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // --- Primitive Helpers ---
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
     }
 
     function incoming() {
@@ -27,366 +26,69 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isOwner(uid) {
-      return isSignedIn() && request.auth.uid == uid;
-    }
-
-    function isRoomMember(roomId) {
-      return isSignedIn() &&
-        exists(/databases/$(database)/documents/rooms/$(roomId)) &&
-        (request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds);
-    }
-
-    // --- Validation Blueprints ---
     function isValidUserProfile(data, uid) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'isPro', 'defaultDiscipline', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid == uid && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('isPro' in data) || data.isPro is bool)
+        && (!('defaultDiscipline' in data) || data.defaultDiscipline in ['Boxing', 'Muay Thai'])
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    function isValidRoom(data) {
-      return data.keys().hasAll(['title', 'relationship', 'creatorId', 'creatorName', 'memberIds', 'memberNames', 'inviteCode', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'relationship', 'creatorId', 'creatorName', 'memberIds', 'memberNames', 'inviteCode', 'lastMemoryThumb', 'status', 'createdAt', 'updatedAt'])
+    function isValidSession(data) {
+      return data.keys().hasAll(['title', 'createdAt', 'discipline', 'focus', 'level', 'frameImages', 'result'])
+        && data.keys().hasOnly(['title', 'createdAt', 'discipline', 'focus', 'level', 'frameImages', 'result', 'isSample'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
-        && data.relationship in ['spouse', 'partner', 'sibling', 'family']
-        && data.creatorId is string && isValidId(data.creatorId)
-        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80
-        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 2 && data.memberIds[0] is string
-        && data.memberNames is map && data.memberNames.size() >= 1 && data.memberNames.size() <= 2
-        && data.inviteCode is string && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 32 && data.inviteCode.matches('^[a-zA-Z0-9_\\-]+$')
-        && (!('lastMemoryThumb' in data) || (data.lastMemoryThumb is string && data.lastMemoryThumb.size() <= 250000))
-        && data.status in ['active', 'archived']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.discipline in ['Boxing', 'Muay Thai']
+        && data.focus in ['Jab/Cross', 'Hooks', 'Kicks', 'Footwork', 'General']
+        && data.level in ['Beginner', 'Intermediate', 'Fighter']
+        && data.frameImages is list && data.frameImages.size() <= 5
+        && data.result is map;
     }
 
-    function isValidInvite(data) {
-      return data.keys().hasAll(['roomId', 'roomTitle', 'relationship', 'creatorId', 'creatorName', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['roomId', 'roomTitle', 'relationship', 'creatorId', 'creatorName', 'status', 'acceptedBy', 'createdAt', 'updatedAt'])
-        && data.roomId is string && isValidId(data.roomId)
-        && data.roomTitle is string && data.roomTitle.size() >= 1 && data.roomTitle.size() <= 80
-        && data.relationship in ['spouse', 'partner', 'sibling', 'family']
-        && data.creatorId is string && isValidId(data.creatorId)
-        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80
-        && data.status in ['pending', 'accepted', 'revoked']
-        && (!('acceptedBy' in data) || (data.acceptedBy is string && isValidId(data.acceptedBy)))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidRoomPhoto(data) {
-      return data.keys().hasAll(['title', 'dataUrl', 'uploadedBy', 'uploadedByName', 'createdAt'])
-        && data.keys().hasOnly(['title', 'dataUrl', 'uploadedBy', 'uploadedByName', 'createdAt'])
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
-        && data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 650000
-        && data.uploadedBy is string && isValidId(data.uploadedBy)
-        && data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 80
-        && data.createdAt is timestamp;
-    }
-
-    function isValidPuzzleState(data) {
-      return data.keys().hasAll(['photoId', 'photoTitle', 'gridSize', 'order', 'moves', 'startedAtMs', 'status', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['photoId', 'photoTitle', 'gridSize', 'order', 'moves', 'startedAtMs', 'completedAtMs', 'status', 'updatedBy', 'updatedAt'])
-        && data.photoId is string && isValidId(data.photoId)
-        && data.photoTitle is string && data.photoTitle.size() >= 1 && data.photoTitle.size() <= 80
-        && data.gridSize is int && data.gridSize in [3, 4, 5]
-        && data.order is list && data.order.size() >= 9 && data.order.size() <= 25 && data.order[0] is int
-        && data.moves is int && data.moves >= 0 && data.moves <= 100000
-        && data.startedAtMs is int && data.startedAtMs > 0
-        && (!('completedAtMs' in data) || (data.completedAtMs is int && data.completedAtMs >= data.startedAtMs))
-        && data.status in ['playing', 'completed']
-        && data.updatedBy is string && isValidId(data.updatedBy)
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidMemory(data) {
-      return data.keys().hasAll(['photoId', 'photoTitle', 'thumbDataUrl', 'gridSize', 'durationSeconds', 'moves', 'participants', 'relationship', 'caption', 'createdBy', 'createdAt'])
-        && data.keys().hasOnly(['photoId', 'photoTitle', 'thumbDataUrl', 'gridSize', 'durationSeconds', 'moves', 'participants', 'relationship', 'caption', 'createdBy', 'createdAt'])
-        && data.photoId is string && isValidId(data.photoId)
-        && data.photoTitle is string && data.photoTitle.size() >= 1 && data.photoTitle.size() <= 80
-        && data.thumbDataUrl is string && data.thumbDataUrl.size() <= 250000
-        && data.gridSize is int && data.gridSize in [3, 4, 5]
-        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 864000
-        && data.moves is int && data.moves >= 0 && data.moves <= 100000
-        && data.participants is list && data.participants.size() >= 1 && data.participants.size() <= 2 && data.participants[0] is string
-        && data.relationship in ['spouse', 'partner', 'sibling', 'family']
-        && data.caption is string && data.caption.size() <= 160
-        && data.createdBy is string && isValidId(data.createdBy)
-        && data.createdAt is timestamp;
-    }
-
-    function isValidMilestone(data) {
-      return data.keys().hasAll(['title', 'date', 'category', 'recurringAnnual', 'note', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'date', 'category', 'recurringAnnual', 'note', 'roomId', 'personLabel', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
-        && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
-        && data.category in ['anniversary', 'birthday', 'milestone', 'family']
-        && data.recurringAnnual is bool
-        && data.note is string && data.note.size() <= 240
-        && (!('roomId' in data) || (data.roomId is string && data.roomId.size() <= 128))
-        && (!('personLabel' in data) || (data.personLabel is string && data.personLabel.size() <= 80))
-        && data.createdBy is string && isValidId(data.createdBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidCallSession(data) {
-      return data.keys().hasAll(['callerId', 'callerName', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['callerId', 'callerName', 'calleeId', 'status', 'offer', 'answer', 'createdAt', 'updatedAt'])
-        && data.callerId is string && isValidId(data.callerId)
-        && data.callerName is string && data.callerName.size() <= 80
-        && (!('calleeId' in data) || (data.calleeId is string && data.calleeId.size() <= 128))
-        && data.status in ['calling', 'connected', 'ended']
-        && (!('offer' in data) || data.offer is map)
-        && (!('answer' in data) || data.answer is map)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidIceCandidate(data) {
-      return data.keys().hasAll(['candidate', 'senderId', 'createdAt'])
-        && data.keys().hasOnly(['candidate', 'sdpMid', 'sdpMLineIndex', 'senderId', 'createdAt'])
-        && data.candidate is string && data.candidate.size() <= 2000
-        && (!('sdpMid' in data) || data.sdpMid == null || (data.sdpMid is string && data.sdpMid.size() <= 64))
-        && (!('sdpMLineIndex' in data) || data.sdpMLineIndex == null || data.sdpMLineIndex is int)
-        && data.senderId is string && isValidId(data.senderId)
-        && data.createdAt is timestamp;
-    }
-
-    // --- Collection Rules ---
-
-    // 1. User Profiles (PII strictly isolated to owner)
+    // Owner-only user profile (PII strictly isolated)
+    // NOTE: Before production launch, lock isPro updates to your Dodo Payments webhook / Admin SDK.
     match /users/{uid} {
       allow get: if isValidId(uid) && isOwner(uid);
       allow list: if false;
-      allow create: if isVerified() && isValidId(uid) && isOwner(uid)
+      allow create: if isValidId(uid) && isOwner(uid)
         && isValidUserProfile(incoming(), uid)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(uid) && isOwner(uid)
+      allow update: if isValidId(uid) && isOwner(uid)
         && isValidUserProfile(incoming(), uid)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'isPro', 'defaultDiscipline', 'updatedAt']);
       allow delete: if false;
 
-      // Personal milestones visible only to owner
-      match /milestones/{milestoneId} {
-        allow get: if isValidId(uid) && isValidId(milestoneId) && isOwner(uid);
+      // Owner-only saved coaching sessions
+      match /sessions/{sessionId} {
+        allow get: if isValidId(uid) && isValidId(sessionId) && isOwner(uid);
         allow list: if isValidId(uid) && isOwner(uid);
-        allow create: if isVerified() && isValidId(uid) && isValidId(milestoneId) && isOwner(uid)
-          && isValidMilestone(incoming())
-          && incoming().createdBy == request.auth.uid
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
-        allow update: if isVerified() && isValidId(uid) && isValidId(milestoneId) && isOwner(uid)
-          && isValidMilestone(incoming())
-          && incoming().createdBy == existing().createdBy
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'category', 'recurringAnnual', 'note', 'personLabel', 'updatedAt']);
-        allow delete: if isVerified() && isValidId(uid) && isValidId(milestoneId) && isOwner(uid);
-      }
-    }
-
-    // 2. Private Invite Links (no PII stored on invite doc)
-    match /invites/{inviteCode} {
-      allow get: if isSignedIn() && isValidId(inviteCode);
-      allow list: if isSignedIn() && resource.data.creatorId == request.auth.uid;
-      allow create: if isVerified() && isValidId(inviteCode)
-        && isValidInvite(incoming())
-        && incoming().creatorId == request.auth.uid
-        && incoming().status == 'pending'
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/rooms/$(incoming().roomId))
-        && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.creatorId == request.auth.uid;
-      allow update: if isVerified() && isValidId(inviteCode)
-        && isValidInvite(incoming())
-        && incoming().roomId == existing().roomId
-        && incoming().creatorId == existing().creatorId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          // Action: Creator revokes pending invite
-          (existing().creatorId == request.auth.uid && existing().status == 'pending'
-            && incoming().status == 'revoked'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-          // Action: Second user accepts pending invite atomically with joining room
-          (existing().status == 'pending' && existing().creatorId != request.auth.uid
-            && incoming().status == 'accepted'
-            && incoming().acceptedBy == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedBy', 'updatedAt'])
-            && request.auth.uid in getAfter(/databases/$(database)/documents/rooms/$(existing().roomId)).data.memberIds)
-        );
-      allow delete: if isVerified() && isValidId(inviteCode) && existing().creatorId == request.auth.uid;
-    }
-
-    // 3. Shared Rooms
-    match /rooms/{roomId} {
-      allow get: if isSignedIn() && isValidId(roomId) && (request.auth.uid in existing().memberIds);
-      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberIds);
-      allow create: if isVerified() && isValidId(roomId)
-        && isValidRoom(incoming())
-        && incoming().creatorId == request.auth.uid
-        && incoming().memberIds.size() == 1
-        && incoming().memberIds[0] == request.auth.uid
-        && incoming().status == 'active'
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(roomId)
-        && isValidRoom(incoming())
-        && incoming().creatorId == existing().creatorId
-        && incoming().createdAt == existing().createdAt
-        && incoming().inviteCode == existing().inviteCode
-        && incoming().updatedAt == request.time
-        && (
-          // Action 1: Second user joins via pending invite (atomic batch with invite doc)
-          (existing().memberIds.size() == 1
-            && !(request.auth.uid in existing().memberIds)
-            && incoming().memberIds.size() == 2
-            && existing().memberIds[0] in incoming().memberIds
-            && request.auth.uid in incoming().memberIds
-            && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'memberNames', 'updatedAt'])
-            && exists(/databases/$(database)/documents/invites/$(existing().inviteCode))
-            && get(/databases/$(database)/documents/invites/$(existing().inviteCode)).data.status == 'pending'
-            && get(/databases/$(database)/documents/invites/$(existing().inviteCode)).data.roomId == roomId
-            && getAfter(/databases/$(database)/documents/invites/$(existing().inviteCode)).data.status == 'accepted'
-            && getAfter(/databases/$(database)/documents/invites/$(existing().inviteCode)).data.acceptedBy == request.auth.uid) ||
-          // Action 2: Room member updates metadata or last memory thumbnail
-          ((request.auth.uid in existing().memberIds)
-            && incoming().memberIds == existing().memberIds
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'relationship', 'lastMemoryThumb', 'updatedAt'])) ||
-          // Action 3: Creator archives/unarchives room
-          (existing().creatorId == request.auth.uid
-            && incoming().memberIds == existing().memberIds
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
-        );
-      allow delete: if isVerified() && isValidId(roomId) && existing().creatorId == request.auth.uid;
-
-      // Subcollection: Compressed Puzzle Photos
-      match /photos/{photoId} {
-        allow get: if isValidId(roomId) && isValidId(photoId) && isRoomMember(roomId);
-        allow list: if isValidId(roomId) && isRoomMember(roomId);
-        allow create: if isVerified() && isValidId(roomId) && isValidId(photoId)
-          && isValidRoomPhoto(incoming())
-          && incoming().uploadedBy == request.auth.uid
-          && incoming().createdAt == request.time
-          && isRoomMember(roomId);
+        allow create: if isValidId(uid) && isValidId(sessionId) && isOwner(uid)
+          && isValidSession(incoming());
         allow update: if false;
-        allow delete: if isVerified() && isValidId(roomId) && isValidId(photoId) && isRoomMember(roomId);
+        allow delete: if isValidId(uid) && isValidId(sessionId) && isOwner(uid);
       }
 
-      // Subcollection: Live Puzzle State
-      match /puzzles/{puzzleDocId} {
-        allow get: if isValidId(roomId) && isValidId(puzzleDocId) && isRoomMember(roomId);
-        allow list: if isValidId(roomId) && isRoomMember(roomId);
-        allow create: if isVerified() && isValidId(roomId) && isValidId(puzzleDocId)
-          && isValidPuzzleState(incoming())
-          && incoming().updatedBy == request.auth.uid
-          && incoming().updatedAt == request.time
-          && isRoomMember(roomId);
-        allow update: if isVerified() && isValidId(roomId) && isValidId(puzzleDocId)
-          && isValidPuzzleState(incoming())
-          && incoming().updatedBy == request.auth.uid
-          && incoming().updatedAt == request.time
-          && isRoomMember(roomId)
-          && (
-            // Action 1: Swap/move piece during active puzzle
-            (existing().status == 'playing'
-              && incoming().photoId == existing().photoId
-              && incoming().gridSize == existing().gridSize
-              && incoming().diff(existing()).affectedKeys().hasOnly(['order', 'moves', 'status', 'completedAtMs', 'updatedBy', 'updatedAt'])) ||
-            // Action 2: Reset / load a new puzzle
-            incoming().diff(existing()).affectedKeys().hasOnly(['photoId', 'photoTitle', 'gridSize', 'order', 'moves', 'startedAtMs', 'completedAtMs', 'status', 'updatedBy', 'updatedAt'])
-          );
-        allow delete: if isVerified() && isValidId(roomId) && isValidId(puzzleDocId) && isRoomMember(roomId);
-      }
-
-      // Subcollection: Completed Memories Archive
-      match /memories/{memoryId} {
-        allow get: if isValidId(roomId) && isValidId(memoryId) && isRoomMember(roomId);
-        allow list: if isValidId(roomId) && isRoomMember(roomId);
-        allow create: if isVerified() && isValidId(roomId) && isValidId(memoryId)
-          && isValidMemory(incoming())
-          && incoming().createdBy == request.auth.uid
-          && incoming().createdAt == request.time
-          && isRoomMember(roomId);
-        allow update: if isVerified() && isValidId(roomId) && isValidId(memoryId)
-          && isValidMemory(incoming())
-          && incoming().createdBy == existing().createdBy
-          && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['caption'])
-          && isRoomMember(roomId);
-        allow delete: if isVerified() && isValidId(roomId) && isValidId(memoryId) && isRoomMember(roomId);
-      }
-
-      // Subcollection: Shared Room Milestones
-      match /milestones/{milestoneId} {
-        allow get: if isValidId(roomId) && isValidId(milestoneId) && isRoomMember(roomId);
-        allow list: if isValidId(roomId) && isRoomMember(roomId);
-        allow create: if isVerified() && isValidId(roomId) && isValidId(milestoneId)
-          && isValidMilestone(incoming())
-          && incoming().createdBy == request.auth.uid
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && isRoomMember(roomId);
-        allow update: if isVerified() && isValidId(roomId) && isValidId(milestoneId)
-          && isValidMilestone(incoming())
-          && incoming().createdBy == existing().createdBy
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'category', 'recurringAnnual', 'note', 'personLabel', 'updatedAt'])
-          && isRoomMember(roomId);
-        allow delete: if isVerified() && isValidId(roomId) && isValidId(milestoneId) && isRoomMember(roomId);
-      }
-
-      // Subcollection: WebRTC Signaling Sessions
-      match /calls/{callId} {
-        allow get: if isValidId(roomId) && isValidId(callId) && isRoomMember(roomId);
-        allow list: if isValidId(roomId) && isRoomMember(roomId);
-        allow create: if isVerified() && isValidId(roomId) && isValidId(callId)
-          && isValidCallSession(incoming())
-          && incoming().callerId == request.auth.uid
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && isRoomMember(roomId);
-        allow update: if isVerified() && isValidId(roomId) && isValidId(callId)
-          && isValidCallSession(incoming())
-          && incoming().updatedAt == request.time
-          && isRoomMember(roomId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['callerId', 'callerName', 'calleeId', 'status', 'offer', 'answer', 'updatedAt']);
-        allow delete: if isVerified() && isValidId(roomId) && isValidId(callId) && isRoomMember(roomId);
-
-        match /offerCandidates/{candidateId} {
-          allow get: if isValidId(roomId) && isValidId(callId) && isValidId(candidateId) && isRoomMember(roomId);
-          allow list: if isValidId(roomId) && isValidId(callId) && isRoomMember(roomId);
-          allow create: if isVerified() && isValidId(roomId) && isValidId(callId) && isValidId(candidateId)
-            && isValidIceCandidate(incoming())
-            && incoming().senderId == request.auth.uid
-            && incoming().createdAt == request.time
-            && isRoomMember(roomId);
-          allow update: if false;
-          allow delete: if isVerified() && isValidId(roomId) && isValidId(callId) && isValidId(candidateId) && isRoomMember(roomId);
-        }
-
-        match /answerCandidates/{candidateId} {
-          allow get: if isValidId(roomId) && isValidId(callId) && isValidId(candidateId) && isRoomMember(roomId);
-          allow list: if isValidId(roomId) && isValidId(callId) && isRoomMember(roomId);
-          allow create: if isVerified() && isValidId(roomId) && isValidId(callId) && isValidId(candidateId)
-            && isValidIceCandidate(incoming())
-            && incoming().senderId == request.auth.uid
-            && incoming().createdAt == request.time
-            && isRoomMember(roomId);
-          allow update: if false;
-          allow delete: if isVerified() && isValidId(roomId) && isValidId(callId) && isValidId(candidateId) && isRoomMember(roomId);
-        }
+      // Owner-only 30-move boxing mastery progress
+      match /moves/{moveId} {
+        allow get: if isValidId(uid) && isValidId(moveId) && isOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid);
+        allow create, update: if isValidId(uid) && isValidId(moveId) && isOwner(uid)
+          && incoming().keys().hasAll(['moveId', 'completedSets', 'mastered'])
+          && incoming().moveId == moveId
+          && incoming().completedSets is list && incoming().completedSets.size() == 3
+          && incoming().mastered is bool
+          && (!('bestScore' in incoming()) || (incoming().bestScore is number && incoming().bestScore >= 0 && incoming().bestScore <= 100));
+        allow delete: if isValidId(uid) && isValidId(moveId) && isOwner(uid);
       }
     }
   }
